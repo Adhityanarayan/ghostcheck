@@ -7,11 +7,11 @@ import { CommitAdvisory } from './gitIntegration';
 
 // This method is called when your extension is activated
 // Your extension is activated the very first time the command is executed
-export function activate(context: vscode.ExtensionContext) {
+export async function activate(context: vscode.ExtensionContext) {
 	console.log('Ghostify guardrails active: advisory-only AI risk hints');
 
 	const advisory = new CommitAdvisory(context);
-	advisory.init();
+	await advisory.init();
 
 	const diagnostics = vscode.languages.createDiagnosticCollection('ghostify');
 	context.subscriptions.push(diagnostics);
@@ -22,6 +22,7 @@ export function activate(context: vscode.ExtensionContext) {
 	const aiTags = new Map<string, vscode.Range[]>();
 	const findingsCache = new Map<string, RiskFinding[]>();
 	const debounceHandles = new Map<string, NodeJS.Timeout>();
+	const promptedRuleIdsByDoc = new Map<string, Set<string>>();
 
 	function scheduleAnalysis(doc: vscode.TextDocument) {
 		const key = doc.uri.toString();
@@ -29,7 +30,7 @@ export function activate(context: vscode.ExtensionContext) {
 		if (existing) {
 			clearTimeout(existing);
 		}
-		const handle = setTimeout(() => {
+		const handle = setTimeout(async () => {
 			debounceHandles.delete(key);
 			const aiRanges = aiTags.get(key) || [];
 			const findings = aiRanges.length ? scanTextDocument(doc, aiRanges) : [];
@@ -37,9 +38,39 @@ export function activate(context: vscode.ExtensionContext) {
 			updateDiagnostics(doc, findings);
 			const editor = vscode.window.visibleTextEditors.find(e => e.document.uri.toString() === key);
 			if (editor) applyDecorations(editor, findings);
+			await maybePromptReview(doc, findings);
 			advisory.appendAdvisoryIfNeeded(findings.length > 0);
 		}, 400);
 		debounceHandles.set(key, handle);
+	}
+
+	async function maybePromptReview(doc: vscode.TextDocument, findings: RiskFinding[]) {
+		if (!findings.length) {
+			return;
+		}
+		const key = doc.uri.toString();
+		const prompted = promptedRuleIdsByDoc.get(key) ?? new Set<string>();
+		promptedRuleIdsByDoc.set(key, prompted);
+
+		// Subtle, targeted prompt: file upload handlers without validation
+		const uploadFindings = findings.filter(f => f.pattern.id === 'UPLOAD_NO_VALIDATION');
+		if (uploadFindings.length === 0) {
+			return;
+		}
+		if (prompted.has('UPLOAD_NO_VALIDATION')) {
+			return;
+		}
+		prompted.add('UPLOAD_NO_VALIDATION');
+
+		const choice = await vscode.window.showWarningMessage(
+			'Ghostify: File upload code detected without validation. Review recommended.',
+			'Review'
+		);
+		if (choice !== 'Review') {
+			return;
+		}
+		await vscode.window.showTextDocument(doc, { preview: true, preserveFocus: false });
+		showFindingsQuickPick(findings);
 	}
 
 	function updateDiagnostics(doc: vscode.TextDocument, findings: RiskFinding[]) {

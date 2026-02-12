@@ -10,12 +10,20 @@ export class CommitAdvisory {
 
   constructor(private context: vscode.ExtensionContext) {}
 
-  init() {
-    const gitExt = vscode.extensions.getExtension('vscode.git')?.exports as GitExtensionExport | undefined;
+  async init() {
+    const gitExt = vscode.extensions.getExtension<GitExtensionExport>('vscode.git');
     if (!gitExt) {
       return;
     }
-    this.repoApi = gitExt.getAPI(1);
+    try {
+      const exports = gitExt.isActive ? gitExt.exports : await gitExt.activate();
+      if (!exports || typeof exports.getAPI !== 'function') {
+        return;
+      }
+      this.repoApi = exports.getAPI(1);
+    } catch {
+      return;
+    }
   }
 
   setEnabled(value: boolean) {

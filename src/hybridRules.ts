@@ -53,7 +53,7 @@ export const triggerRules: TriggerRule[] = [
   {
     id: 'UPLOAD_TRIGGER',
     languages: ['js', 'ts', 'javascript', 'typescript', 'javascriptreact', 'typescriptreact'],
-    patterns: ['upload.single', 'multer(', 'req.file'],
+    patterns: ['upload.single', 'upload.array', 'upload.any', 'upload.fields', 'multer(', 'req.file', 'req.files'],
   },
 ];
 
@@ -160,6 +160,9 @@ export const astValidators: AstValidatorRule[] = [
       }
       const triggerRanges = getTriggerRanges(ctx, 'UPLOAD_TRIGGER');
       const findings: vscode.Range[] = [];
+
+	  const hasGlobalMulterGuards = sourceFileHasMulterGuards(ctx.sourceFile);
+
       const visit = (node: ts.Node) => {
         if (!intersectsAnyRange(nodeRange(node, ctx.document), triggerRanges)) {
           ts.forEachChild(node, visit);
@@ -167,11 +170,13 @@ export const astValidators: AstValidatorRule[] = [
         }
         if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)) {
           const expr = node.expression;
-          if (expr.name.text === 'single') {
+          if (expr.name.text === 'single' || expr.name.text === 'array' || expr.name.text === 'any' || expr.name.text === 'fields') {
             const enclosing = getEnclosingFunction(node);
-            const hasSizeCheck = enclosing ? hasReqFileProperty(enclosing, ['size']) : false;
-            const hasMimeCheck = enclosing ? hasReqFileProperty(enclosing, ['mimetype', 'type']) : false;
-            if (!hasSizeCheck && !hasMimeCheck) {
+            const hasSizeCheck = enclosing ? hasReqUploadProperty(enclosing, ['size']) : false;
+            const hasMimeCheck = enclosing ? hasReqUploadProperty(enclosing, ['mimetype', 'type']) : false;
+            const hasNameCheck = enclosing ? hasReqUploadProperty(enclosing, ['originalname', 'name', 'filename']) : false;
+            const hasAnyLocalGuard = hasSizeCheck || hasMimeCheck || hasNameCheck;
+            if (!hasGlobalMulterGuards && !hasAnyLocalGuard) {
               findings.push(nodeRange(expr.name, ctx.document));
             }
           }
@@ -257,7 +262,7 @@ function getEnclosingFunction(node: ts.Node): ts.FunctionLikeDeclaration | null 
   return null;
 }
 
-function hasReqFileProperty(functionNode: ts.FunctionLikeDeclaration, propertyNames: string[]): boolean {
+function hasReqUploadProperty(functionNode: ts.FunctionLikeDeclaration, propertyNames: string[]): boolean {
   let found = false;
   const visit = (node: ts.Node) => {
     if (found) {
@@ -267,7 +272,7 @@ function hasReqFileProperty(functionNode: ts.FunctionLikeDeclaration, propertyNa
       const chain = extractPropertyChain(node);
       if (chain && chain.length >= 3) {
         const [first, second, third] = chain;
-        if (first === 'req' && second === 'file' && propertyNames.includes(third)) {
+        if (first === 'req' && (second === 'file' || second === 'files') && propertyNames.includes(third)) {
           found = true;
           return;
         }
@@ -278,6 +283,42 @@ function hasReqFileProperty(functionNode: ts.FunctionLikeDeclaration, propertyNa
   if (functionNode.body) {
     ts.forEachChild(functionNode.body, visit);
   }
+  return found;
+}
+
+function sourceFileHasMulterGuards(sourceFile: ts.SourceFile): boolean {
+  let found = false;
+  const visit = (node: ts.Node) => {
+    if (found) {
+      return;
+    }
+    // Detect: multer({ limits: { fileSize: ... }, fileFilter: ... })
+    if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === 'multer') {
+      const firstArg = node.arguments[0];
+      if (firstArg && ts.isObjectLiteralExpression(firstArg)) {
+        for (const prop of firstArg.properties) {
+          if (!ts.isPropertyAssignment(prop) || !ts.isIdentifier(prop.name)) {
+            continue;
+          }
+          const name = prop.name.text;
+          if (name === 'fileFilter') {
+            found = true;
+            return;
+          }
+          if (name === 'limits' && ts.isObjectLiteralExpression(prop.initializer)) {
+            for (const lim of prop.initializer.properties) {
+              if (ts.isPropertyAssignment(lim) && ts.isIdentifier(lim.name) && lim.name.text === 'fileSize') {
+                found = true;
+                return;
+              }
+            }
+          }
+        }
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sourceFile);
   return found;
 }
 
