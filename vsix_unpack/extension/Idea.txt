@@ -1,0 +1,53 @@
+Track 1 – On-the-Go Guardrails for GitHub Copilot
+GitHub Copilot can generate and insert code directly into an IDE.
+This improves productivity but may introduce risk when AI-generated code is used in areas such as security, concurrency, or critical logic - often without clear visibility.
+
+Goal: Create a non-blocking IDE guardrail for GitHub Copilot that:
+Detects and soft-tags AI-generated code
+Analyzes tagged code for risk/safety patterns
+Softly signals when AI-generated code needs special review
+Optionally adds context to commit messages or PR templates
+The solution must inform, not enforce.
+Expected Output
+Working prototype (IDE extension or equivalent)
+Demo showing tagging, risk detection, and soft alerts
+Brief explanation of approach
+Example Solution Overview
+A practical solution is to build an VS Code extension that integrates with GitHub Copilot, automatically scanning code for 
+    AI-generated segments and tagging them for review. It checks tagged code against a library of risk patterns - like insecure functions 
+    or missing validation - and provides non-intrusive alerts such as underlines or icons. During commits or pull requests, it 
+    can add context about flagged areas needing attention. Notifications are advisory only, allowing developers full control.
+    For example, if Copilot suggests file upload code without input validation, the extension flags it and prompts review with 
+    a subtle warning. Commit messages may note: "AI-generated code detected - please review." This process boosts transparency 
+    and awareness without disrupting workflow.
+
+Hybrid Approach (Pattern + AST + Tree-sitter) — What & How
+1) Pattern-based (fast, broad)
+    - What: Regex rules flag obvious risky strings quickly across any language.
+    - How: Maintain a small rule library with severity metadata. Run these rules on AI-tagged ranges first.
+
+2) AST-based (deep, precise)
+    - What: Syntax-aware rules find risky API usage with fewer false positives.
+    - How: Parse JS/TS with the TypeScript compiler API, then evaluate AST rules (e.g., eval, new Function, innerHTML).
+
+3) Tree-sitter (multi-language depth)
+    - What: AST-like analysis for Python/Go/Java/etc. using language-specific parsers.
+    - How: Add an optional tree-sitter layer to parse non-TS files and apply equivalent AST rules.
+
+4) Hybrid routing (best UX + performance)
+    - What: Combine heuristics + AST + regex in one pipeline.
+    - How: Use AI-tagging heuristics to narrow scope, run AST rules if language is supported, then run regex rules as fallback.
+      Provide a manual “scan full document” command for deeper review without intrusive defaults.
+
+Implementation map in this prototype
+- AI tagging: heuristic detection + manual tag command.
+- AST scan: TypeScript compiler rules for JS/TS.
+- Regex scan: risk pattern library applied to tagged ranges.
+- Soft alerts: subtle decorations + advisory diagnostics + optional commit message note.
+
+Scoring:
+1. AI-generated code identification accuracy: 20%
+2. Technical feasibility: 25%
+3. Developer experience (non-intrusive): 25%
+4. Risk detection quality: 20%
+5. Design & extensibility: 10%

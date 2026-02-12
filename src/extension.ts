@@ -7,11 +7,12 @@ import { CommitAdvisory } from './gitIntegration';
 
 // This method is called when your extension is activated
 // Your extension is activated the very first time the command is executed
-export async function activate(context: vscode.ExtensionContext) {
+export function activate(context: vscode.ExtensionContext) {
 	console.log('Ghostify guardrails active: advisory-only AI risk hints');
 
 	const advisory = new CommitAdvisory(context);
-	await advisory.init();
+	// Never block activation on Git extension activation.
+	advisory.init().catch(() => undefined);
 
 	const diagnostics = vscode.languages.createDiagnosticCollection('ghostify');
 	context.subscriptions.push(diagnostics);

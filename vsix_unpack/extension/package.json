@@ -1,0 +1,71 @@
+{
+  "name": "ghostify",
+  "displayName": "Ghostify",
+  "publisher": "Adhityanarayan",
+  "description": "",
+  "version": "0.0.1",
+  "engines": {
+    "vscode": "^1.105.1"
+  },
+  "categories": [
+    "Other"
+  ],
+  "activationEvents": [
+    "onStartupFinished",
+    "onCommand:ghostify.helloWorld",
+    "onCommand:ghostify.markSelectionAI",
+    "onCommand:ghostify.scanDocument",
+    "onCommand:ghostify.showFindings",
+    "onCommand:ghostify.toggleCommitAdvisory"
+  ],
+  "main": "./out/extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "ghostify.helloWorld",
+        "title": "Hello World"
+      },
+      {
+        "command": "ghostify.markSelectionAI",
+        "title": "Ghostify: Mark Selection as AI-Generated"
+      },
+      {
+        "command": "ghostify.scanDocument",
+        "title": "Ghostify: Scan Document for Risks"
+      },
+      {
+        "command": "ghostify.showFindings",
+        "title": "Ghostify: Show Risk Findings"
+      },
+      {
+        "command": "ghostify.toggleCommitAdvisory",
+        "title": "Ghostify: Toggle Commit Advisory"
+      }
+    ]
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Adhityanarayan/ghostcheck.git"
+  },
+  "scripts": {
+    "vscode:prepublish": "npm run compile",
+    "compile": "tsc -p ./",
+    "watch": "tsc -watch -p ./",
+    "pretest": "npm run compile && npm run lint",
+    "lint": "eslint src",
+    "test": "vscode-test"
+  },
+  "dependencies": {
+    "typescript": "^5.9.3"
+  },
+  "devDependencies": {
+    "@types/mocha": "^10.0.10",
+    "@types/node": "22.x",
+    "@types/vscode": "^1.105.0",
+    "@vscode/test-cli": "^0.0.12",
+    "@vscode/test-electron": "^2.5.2",
+    "eslint": "^9.39.2",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.52.0"
+  }
+}

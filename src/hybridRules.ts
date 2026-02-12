@@ -1,7 +1,18 @@
 import * as vscode from 'vscode';
-import * as ts from 'typescript';
 import { RiskSeverity } from './riskPatterns';
 import { nodeRange } from './ruleEngine';
+
+type TypeScriptModule = typeof import('typescript');
+
+function tryGetTypeScript(): TypeScriptModule | null {
+  try {
+    // Optional runtime dependency.
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    return require('typescript') as TypeScriptModule;
+  } catch {
+    return null;
+  }
+}
 
 export interface TriggerRule {
   id: string;
@@ -16,7 +27,7 @@ export interface TriggerMatch {
 
 export interface AstValidatorContext {
   document: vscode.TextDocument;
-  sourceFile: ts.SourceFile | null;
+  sourceFile: import('typescript').SourceFile | null;
   triggerMatches: TriggerMatch[];
   ranges?: vscode.Range[];
 }
@@ -64,7 +75,8 @@ export const astValidators: AstValidatorRule[] = [
     description: 'Use of eval() can be unsafe',
     severity: 'high',
     validate(ctx) {
-      if (!ctx.sourceFile) {
+      const ts = tryGetTypeScript();
+      if (!ts || !ctx.sourceFile) {
         return [];
       }
       const triggerRanges = getTriggerRanges(ctx, 'EVAL_TRIGGER');
@@ -79,12 +91,13 @@ export const astValidators: AstValidatorRule[] = [
     description: 'Use of new Function() can be unsafe',
     severity: 'high',
     validate(ctx) {
-      if (!ctx.sourceFile) {
+      const ts = tryGetTypeScript();
+      if (!ts || !ctx.sourceFile) {
         return [];
       }
       const triggerRanges = getTriggerRanges(ctx, 'NEW_FUNCTION_TRIGGER');
       const ranges: vscode.Range[] = [];
-      const visit = (node: ts.Node) => {
+	  const visit = (node: import('typescript').Node) => {
         if (!intersectsAnyRange(nodeRange(node, ctx.document), triggerRanges)) {
           ts.forEachChild(node, visit);
           return;
@@ -107,7 +120,8 @@ export const astValidators: AstValidatorRule[] = [
     description: 'Use of child_process.exec may allow command injection',
     severity: 'high',
     validate(ctx) {
-      if (!ctx.sourceFile) {
+      const ts = tryGetTypeScript();
+      if (!ts || !ctx.sourceFile) {
         return [];
       }
       const triggerRanges = getTriggerRanges(ctx, 'CHILD_PROCESS_EXEC_TRIGGER');
@@ -127,12 +141,13 @@ export const astValidators: AstValidatorRule[] = [
     description: 'Assigning to innerHTML can lead to XSS',
     severity: 'high',
     validate(ctx) {
-      if (!ctx.sourceFile) {
+      const ts = tryGetTypeScript();
+      if (!ts || !ctx.sourceFile) {
         return [];
       }
       const triggerRanges = getTriggerRanges(ctx, 'INNER_HTML_TRIGGER');
       const ranges: vscode.Range[] = [];
-      const visit = (node: ts.Node) => {
+	  const visit = (node: import('typescript').Node) => {
         if (!intersectsAnyRange(nodeRange(node, ctx.document), triggerRanges)) {
           ts.forEachChild(node, visit);
           return;
@@ -155,7 +170,8 @@ export const astValidators: AstValidatorRule[] = [
     description: 'File upload handler missing input validation',
     severity: 'warn',
     validate(ctx) {
-      if (!ctx.sourceFile) {
+      const ts = tryGetTypeScript();
+      if (!ts || !ctx.sourceFile) {
         return [];
       }
       const triggerRanges = getTriggerRanges(ctx, 'UPLOAD_TRIGGER');
@@ -163,7 +179,7 @@ export const astValidators: AstValidatorRule[] = [
 
 	  const hasGlobalMulterGuards = sourceFileHasMulterGuards(ctx.sourceFile);
 
-      const visit = (node: ts.Node) => {
+      const visit = (node: import('typescript').Node) => {
         if (!intersectsAnyRange(nodeRange(node, ctx.document), triggerRanges)) {
           ts.forEachChild(node, visit);
           return;
@@ -230,13 +246,17 @@ function intersectsAnyRange(range: vscode.Range, ranges: vscode.Range[]): boolea
 }
 
 function findCallExpressionRanges(
-  sourceFile: ts.SourceFile,
+  sourceFile: import('typescript').SourceFile,
   document: vscode.TextDocument,
   triggerRanges: vscode.Range[],
-  predicate: (expr: ts.Expression) => boolean,
+  predicate: (expr: import('typescript').Expression) => boolean,
 ): vscode.Range[] {
   const ranges: vscode.Range[] = [];
-  const visit = (node: ts.Node) => {
+	const ts = tryGetTypeScript();
+	if (!ts) {
+		return ranges;
+	}
+  const visit = (node: import('typescript').Node) => {
     if (!intersectsAnyRange(nodeRange(node, document), triggerRanges)) {
       ts.forEachChild(node, visit);
       return;
@@ -251,8 +271,8 @@ function findCallExpressionRanges(
   return ranges;
 }
 
-function getEnclosingFunction(node: ts.Node): ts.FunctionLikeDeclaration | null {
-  let current: ts.Node | undefined = node;
+function getEnclosingFunction(node: import('typescript').Node): import('typescript').FunctionLikeDeclaration | null {
+  let current: import('typescript').Node | undefined = node;
   while (current) {
     if (isFunctionLikeDeclaration(current)) {
       return current;
@@ -262,9 +282,14 @@ function getEnclosingFunction(node: ts.Node): ts.FunctionLikeDeclaration | null 
   return null;
 }
 
-function hasReqUploadProperty(functionNode: ts.FunctionLikeDeclaration, propertyNames: string[]): boolean {
+
+function hasReqUploadProperty(functionNode: import('typescript').FunctionLikeDeclaration, propertyNames: string[]): boolean {
+  const ts = tryGetTypeScript();
+  if (!ts) {
+    return false;
+  }
   let found = false;
-  const visit = (node: ts.Node) => {
+  const visit = (node: import('typescript').Node) => {
     if (found) {
       return;
     }
@@ -286,9 +311,13 @@ function hasReqUploadProperty(functionNode: ts.FunctionLikeDeclaration, property
   return found;
 }
 
-function sourceFileHasMulterGuards(sourceFile: ts.SourceFile): boolean {
+function sourceFileHasMulterGuards(sourceFile: import('typescript').SourceFile): boolean {
+  const ts = tryGetTypeScript();
+  if (!ts) {
+    return false;
+  }
   let found = false;
-  const visit = (node: ts.Node) => {
+  const visit = (node: import('typescript').Node) => {
     if (found) {
       return;
     }
@@ -322,9 +351,13 @@ function sourceFileHasMulterGuards(sourceFile: ts.SourceFile): boolean {
   return found;
 }
 
-function extractPropertyChain(node: ts.Node): string[] | null {
+function extractPropertyChain(node: import('typescript').Node): string[] | null {
+  const ts = tryGetTypeScript();
+  if (!ts) {
+    return null;
+  }
   const parts: string[] = [];
-  let current: ts.Node | undefined = node;
+  let current: import('typescript').Node | undefined = node;
   while (current) {
     if (ts.isPropertyAccessExpression(current) || ts.isPropertyAccessChain(current)) {
       parts.unshift(current.name.text);
@@ -340,7 +373,11 @@ function extractPropertyChain(node: ts.Node): string[] | null {
   return parts.length ? parts : null;
 }
 
-function isFunctionLikeDeclaration(node: ts.Node): node is ts.FunctionLikeDeclaration {
+function isFunctionLikeDeclaration(node: import('typescript').Node): node is import('typescript').FunctionLikeDeclaration {
+  const ts = tryGetTypeScript();
+  if (!ts) {
+    return false;
+  }
   return (
     ts.isFunctionDeclaration(node) ||
     ts.isFunctionExpression(node) ||
